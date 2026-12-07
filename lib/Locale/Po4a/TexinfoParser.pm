@@ -1,6 +1,6 @@
 #!/usr/bin/perl -w
 
-# Copyright © 2025 Patrice Dumas <pertusus@free.fr>
+# Copyright © 2025-2026 Patrice Dumas <pertusus@free.fr>
 #
 # This file is part of po4a.
 #
@@ -43,6 +43,8 @@
 # for file in tinclude verbatiminclude; do PERL5LIB=../../../lib/ perl ../../../po4a-normalize -f texinfoparser ${file}.texi  -l ${file}.norm -p ${file}.pot -o include_directories=../xhtml ; PERL5LIB=../../../lib/ perl ../../../po4a-normalize -C -f texinfoparser ${file}.texi -l ../../tmp/fmt/${file}.trans -p ${file}.po -o no-warn -o include_directories=../xhtml ; PERL5LIB=../../../lib/ perl ../../../po4a-translate -f texinfoparser -m ${file}.texi -p ${file}.po -l ${file}.trans -o no-warn -o include_directories=../xhtml 2>${file}.trans.stderr ; done
 #
 # file=tdocumentlanguage; PERL5LIB=../../../lib/ perl ../../../po4a-normalize -f texinfoparser ${file}.texi  -l ${file}.norm -p ${file}.pot -o no-warn ; PERL5LIB=../../../lib/ perl ../../../po4a-normalize -C -f texinfoparser ${file}.texi -l ../../tmp/fmt/${file}.trans -p fr.po -o no-warn ; PERL5LIB=../../../lib/ perl ../../../po4a-translate -f texinfoparser -m ${file}.texi -p fr.po -l ${file}.trans -o no-warn
+#
+# git restore po/bin/*.po* po/pod/*.po*
 
 =encoding UTF-8
 
@@ -99,7 +101,7 @@ L<po4a(7)|po4a.7>
 
 =head1 COPYRIGHT AND LICENSE
 
-Copyright © 2025 Patrice Dumas <pertusus@free.fr>.
+Copyright © 2025-2026 Patrice Dumas <pertusus@free.fr>.
 
 This program is free software; you may redistribute it and/or modify it
 under the terms of GPL v2.0 or later (see the COPYING file).
@@ -218,6 +220,8 @@ sub _output_txi_error_messages {
 # convert to Perl characters by decoding from UTF-8
 sub _decode($) {
     my $text = shift;
+
+    return $text if ( !defined($text) );
     return Encode::decode( 'UTF-8', $text );
 }
 
@@ -709,6 +713,7 @@ sub _convert($$$$$;$$) {
                     }
                 }
 
+                # can be removed for Texinfo > 7.3
                 my $spaces_cmd_before_arg =
                   Texinfo::element_attribute_element( $element, 'spaces_after_cmd_before_arg' );
                 if ( defined($spaces_cmd_before_arg) ) {
@@ -718,23 +723,7 @@ sub _convert($$$$$;$$) {
             }
 
             if ( $category == $Texinfo::TXI_READ_ELEMENT_START ) {
-                if (   Texinfo::element_command_is_brace($element)
-                    or $element_type eq 'definfoenclose_command'
-                    or $element_type eq 'macro_call'
-                    or $element_type eq 'rmacro_call' )
-                {
-                    if ( !defined($current_smark) ) {
-                        if ( Texinfo::element_type( Texinfo::element_get_child( $element, 0 ) ) ne 'following_arg' ) {
-                            $$result .= '{';
-                        }
-                        if ( $cmdname eq 'verb' ) {
-                            my $verb_delimiter = _decode( Texinfo::element_attribute_string( $element, 'delimiter' ) );
-                            $$result .= $verb_delimiter;
-                            $inputs->[-1]->[1] += 1 if ( $verb_delimiter eq "\n" );
-                        }
-                    }
-                    push @$args_stack, 0;
-                } elsif ( !Texinfo::element_command_is_nobrace($element) ) {
+                if ( !Texinfo::element_command_is_nobrace($element) ) {
                     push @$args_stack, 0;
                 }
 
@@ -745,9 +734,13 @@ sub _convert($$$$$;$$) {
                 {
                     if ( !defined($current_smark) ) {
                         if ( $cmdname eq 'verb' ) {
+
+                            # can be removed for Texinfo > 7.3
                             my $verb_delimiter = _decode( Texinfo::element_attribute_string( $element, 'delimiter' ) );
-                            $$result .= $verb_delimiter;
-                            $inputs->[-1]->[1] += 1 if ( $verb_delimiter eq "\n" );
+                            if ( defined($verb_delimiter) ) {
+                                $$result .= $verb_delimiter;
+                                $inputs->[-1]->[1] += 1 if ( $verb_delimiter eq "\n" );
+                            }
                         }
                         if ( Texinfo::element_type( Texinfo::element_get_child( $element, 0 ) ) ne 'following_arg' ) {
                             $$result .= '}';
@@ -773,6 +766,8 @@ sub _convert($$$$$;$$) {
                 }
                 if (   $element_type eq 'brace_arg'
                     or $element_type eq 'elided_brace_command_arg'
+                    or $element_type eq 'brace_command_context'
+                    or $element_type eq 'brace_container'
                     or $element_type eq 'line_arg'
                     or $element_type eq 'block_line_arg' )
                 {
@@ -780,10 +775,35 @@ sub _convert($$$$$;$$) {
                     if ( !defined($current_smark) ) {
                         if ( $args_stack->[-1] > 1 ) {
                             $$result .= ',';
+                        } elsif ( $element_type ne 'line_arg'
+                            and $element_type ne 'block_line_arg' )
+                        {
+                            $$result .= '{';
+                            if ( $element_type eq 'brace_container' ) {
+
+                                # can be removed for Texinfo > 7.3
+                                my $parent_element = _arg_parent_element($element);
+                                if ( defined($parent_element) and Texinfo::element_cmdname($parent_element) eq 'verb' )
+                                {
+                                    my $verb_delimiter =
+                                      _decode( Texinfo::element_attribute_string( $element, 'delimiter' ) );
+                                    if ( defined($verb_delimiter) ) {
+                                        $$result .= $verb_delimiter;
+                                        $inputs->[-1]->[1] += 1 if ( $verb_delimiter eq "\n" );
+                                    }
+                                }
+                            }
                         }
                     }
-                } elsif ( $element_type eq 'preamble_before_content'
-                    and defined( $self->{TT}{po_in}->{lang} ) )
+
+                    # preamble_before_content old name Texinfo <= 7.3
+                } elsif (
+                    (
+                           $element_type eq 'preamble_before_content'
+                        or $element_type eq 'preamble'
+                    )
+                    and defined( $self->{TT}{po_in}->{lang} )
+                  )
                 {
                     # If there is no @documentlanguage but a language name,
                     # insert @documentlanguage at the beginning of the preamble
@@ -805,6 +825,7 @@ sub _convert($$$$$;$$) {
             or $category == $Texinfo::TXI_READ_EMPTY )
         {
 
+            # can be removed for Texinfo > 7.3
             my $spaces_before_argument = Texinfo::element_attribute_element( $element, 'spaces_before_argument' );
             if ( defined($spaces_before_argument) ) {
                 ( $result, $current_smark ) = _convert( $self, $result, $spaces_before_argument, $document,
@@ -910,6 +931,8 @@ sub _convert($$$$$;$$) {
             }
 
             if ( $element_type eq 'line_arg' or $element_type eq 'block_line_arg' ) {
+
+                # can be removed for Texinfo > 7.3
                 my $comment_e = Texinfo::element_attribute_element( $element, 'comment_at_end' );
                 if ($comment_e) {
                     my $comment;
