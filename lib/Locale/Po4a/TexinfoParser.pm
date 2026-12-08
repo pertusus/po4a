@@ -633,7 +633,14 @@ sub _convert($$$$$;$$) {
             if ( !defined($current_smark) ) {
                 if ( $element_type eq 'spaces' or $element_type eq 'spaces_before_argument' ) {
                     my ( $inserted, $status ) = Texinfo::element_attribute_integer( $element, 'inserted' );
-                    next if ($inserted);
+                    if ($inserted) {
+                        next;
+                    } else {
+                        ( $inserted, $status ) = Texinfo::element_attribute_integer( $element, 'not_in_source' );
+                        if ($inserted) {
+                            next;
+                        }
+                    }
                 }
                 my $text        = _decode( Texinfo::element_text($element) );
                 my $text_result = _text( $text, $last_position, $element_type );
@@ -714,11 +721,13 @@ sub _convert($$$$$;$$) {
                 }
 
                 # can be removed for Texinfo > 7.3
-                my $spaces_cmd_before_arg =
-                  Texinfo::element_attribute_element( $element, 'spaces_after_cmd_before_arg' );
-                if ( defined($spaces_cmd_before_arg) ) {
-                    ( $result, $current_smark ) = _convert( $self, $result, $spaces_cmd_before_arg, $document,
-                        $inputs, $translation_info, $current_smark );
+                if ( $Texinfo::interface_version < 1 ) {
+                    my $spaces_cmd_before_arg =
+                      Texinfo::element_attribute_element( $element, 'spaces_after_cmd_before_arg' );
+                    if ( defined($spaces_cmd_before_arg) ) {
+                        ( $result, $current_smark ) = _convert( $self, $result, $spaces_cmd_before_arg, $document,
+                            $inputs, $translation_info, $current_smark );
+                    }
                 }
             }
 
@@ -754,6 +763,12 @@ sub _convert($$$$$;$$) {
                 if ($inserted) {
                     Texinfo::reader_skip_children( $reader, $element );
                     next;
+                } else {
+                    ( $inserted, $status ) = Texinfo::element_attribute_integer( $element, 'not_in_source' );
+                    if ($inserted) {
+                        Texinfo::reader_skip_children( $reader, $element );
+                        next;
+                    }
                 }
             }
             if (   $category == $Texinfo::TXI_READ_ELEMENT_START
@@ -826,10 +841,12 @@ sub _convert($$$$$;$$) {
         {
 
             # can be removed for Texinfo > 7.3
-            my $spaces_before_argument = Texinfo::element_attribute_element( $element, 'spaces_before_argument' );
-            if ( defined($spaces_before_argument) ) {
-                ( $result, $current_smark ) = _convert( $self, $result, $spaces_before_argument, $document,
-                    $inputs, $translation_info, $current_smark );
+            if ( $Texinfo::interface_version < 1 ) {
+                my $spaces_before_argument = Texinfo::element_attribute_element( $element, 'spaces_before_argument' );
+                if ( defined($spaces_before_argument) ) {
+                    ( $result, $current_smark ) = _convert( $self, $result, $spaces_before_argument, $document,
+                        $inputs, $translation_info, $current_smark );
+                }
             }
             my $source_info = Texinfo::element_source_info($element);
             if ( defined($source_info) ) {
@@ -924,20 +941,24 @@ sub _convert($$$$$;$$) {
         if (   $category == $Texinfo::TXI_READ_EMPTY
             or $category == $Texinfo::TXI_READ_ELEMENT_END )
         {
-            my $spaces_after_argument = Texinfo::element_attribute_element( $element, 'spaces_after_argument' );
-            if ( defined($spaces_after_argument) ) {
-                ( $result, $current_smark ) = _convert( $self, $result, $spaces_after_argument, $document,
-                    $inputs, $translation_info, $current_smark );
+            if ( $Texinfo::interface_version < 1 ) {
+                my $spaces_after_argument = Texinfo::element_attribute_element( $element, 'spaces_after_argument' );
+                if ( defined($spaces_after_argument) ) {
+                    ( $result, $current_smark ) = _convert( $self, $result, $spaces_after_argument, $document,
+                        $inputs, $translation_info, $current_smark );
+                }
             }
 
             if ( $element_type eq 'line_arg' or $element_type eq 'block_line_arg' ) {
 
                 # can be removed for Texinfo > 7.3
-                my $comment_e = Texinfo::element_attribute_element( $element, 'comment_at_end' );
-                if ($comment_e) {
-                    my $comment;
-                    ( $result, $current_smark ) =
-                      _convert( $self, $result, $comment_e, $document, $inputs, $translation_info, $current_smark );
+                if ( $Texinfo::interface_version < 1 ) {
+                    my $comment_e = Texinfo::element_attribute_element( $element, 'comment_at_end' );
+                    if ($comment_e) {
+                        my $comment;
+                        ( $result, $current_smark ) =
+                          _convert( $self, $result, $comment_e, $document, $inputs, $translation_info, $current_smark );
+                    }
                 }
             }
 
